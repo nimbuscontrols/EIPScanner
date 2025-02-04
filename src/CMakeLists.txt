@@ -50,12 +50,14 @@ if(ENABLE_VENDOR_SRC)
 	add_subdirectory(vendor)
 endif()
 
-add_library(EIPScanner SHARED ${SOURCE_FILES} ${VENDOR_FILES})
-add_library(EIPScannerS STATIC ${SOURCE_FILES} ${VENDOR_FILES})
+if(BUILD_SHARED_LIBS)
+        add_library(EIPScanner SHARED ${SOURCE_FILES} ${VENDOR_FILES})
+else()
+        add_library(EIPScanner STATIC ${SOURCE_FILES} ${VENDOR_FILES})
+endif()
 
 if(WIN32)
 	target_link_libraries(EIPScanner ws2_32)
-	target_link_libraries(EIPScannerS ws2_32)
 endif()
 
 set_target_properties(
@@ -64,7 +66,10 @@ set_target_properties(
         VERSION ${EIPSCANNER_FULL_VERSION}
         SOVERSION ${EIPSCANNER_MAJOR_VERSION})
 
-install(TARGETS EIPScanner EIPScannerS
+set_target_properties(EIPScanner PROPERTIES EXPORT_NAME eipscanner)
+
+install(TARGETS EIPScanner
+        EXPORT EIPScanner
         LIBRARY
             DESTINATION lib
         ARCHIVE
@@ -73,3 +78,30 @@ install(TARGETS EIPScanner EIPScannerS
 install(DIRECTORY ${PROJECT_SOURCE_DIR}/src/
         DESTINATION include/EIPScanner
         FILES_MATCHING PATTERN "*.h*")
+
+
+include(CMakePackageConfigHelpers)
+configure_package_config_file(
+        ../cmake/EIPScannerConfig.cmake.in
+        ${CMAKE_CURRENT_BINARY_DIR}/EIPScannerConfig.cmake
+        INSTALL_DESTINATION lib/cmake/eipscanner
+)
+
+write_basic_package_version_file(
+        ${CMAKE_CURRENT_BINARY_DIR}/EIPScannerConfigVersion.cmake
+        VERSION ${PROJECT_VERSION}
+        COMPATIBILITY SameMajorVersion
+)
+
+install(FILES
+        ${CMAKE_CURRENT_BINARY_DIR}/EIPScannerConfig.cmake
+        ${CMAKE_CURRENT_BINARY_DIR}/EIPScannerConfigVersion.cmake
+        DESTINATION lib/cmake/eipscanner
+)
+
+install(EXPORT EIPScanner
+        FILE EIPScannerTargets.cmake
+        NAMESPACE eipscanner::
+        DESTINATION lib/cmake/eipscanner
+)
+        
