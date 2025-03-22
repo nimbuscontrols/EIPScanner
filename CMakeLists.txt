@@ -38,5 +38,5 @@ endif()
 
 configure_file(EIPScanner.pc.in EIPScanner.pc @ONLY)
 
-install(FILES ${CMAKE_BINARY_DIR}/EIPScanner.pc
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/EIPScanner.pc
         DESTINATION lib/pkgconfig)
