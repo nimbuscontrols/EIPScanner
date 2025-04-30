@@ -6,6 +6,7 @@
 #define EIPSCANNER_CONNECTIONMANAGER_H
 
 #include <map>
+#include <mutex>
 #include "MessageRouter.h"
 #include "IOConnection.h"
 #include "cip/connectionManager/ConnectionParameters.h"
@@ -22,15 +23,16 @@ namespace eipScanner {
 	class ConnectionManager {
 	public:
 		/**
-		 * @brief Default constructor
+		 * @brief get singleton instance
 		 */
-		ConnectionManager();
+		static ConnectionManager& getInstance(MessageRouter::SPtr messageRouter = std::make_shared<MessageRouter>())
+		{
+			static ConnectionManager instance{messageRouter};
+			return instance;
+		}
 
-		/**
-		 * @note used fot testing
-		 * @param messageRouter
-		 */
-		explicit ConnectionManager(const MessageRouter::SPtr& messageRouter);
+		ConnectionManager(ConnectionManager const&) = delete;
+		void operator=(ConnectionManager const&)    = delete;
 
 		/**
 		 * @brief Default destructor
@@ -73,9 +75,25 @@ namespace eipScanner {
 		 * @return true if there are some opened IO connections
 		 */
 		bool hasOpenConnections() const;
+
+		/**
+		 *
+		 * @return messageRouter shard pointer
+		 */
+		MessageRouter::SPtr getRouter() const;
+
 	private:
+		/**
+		 * @note used fot testing
+		 * @param messageRouter
+		 */
+		ConnectionManager(MessageRouter::SPtr messageRouter = std::make_shared<MessageRouter>());
+
+
 		MessageRouter::SPtr _messageRouter;
+ 		mutable std::mutex _connectionMapMutex;
 		std::map<cip::CipUint, IOConnection::SPtr> _connectionMap;
+ 		mutable std::mutex _socketMapMutex;
 		std::map<sockets::EndPoint, std::shared_ptr<sockets::UDPBoundSocket>> _socketMap;
 
 		sockets::UDPBoundSocket::SPtr  findOrCreateSocket(const sockets::EndPoint& endPoint);

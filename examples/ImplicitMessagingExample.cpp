@@ -39,7 +39,7 @@ int main() {
   auto si = std::make_shared<SessionInfo>("172.28.1.3", 0xAF12);
 
   // Implicit messaging
-  ConnectionManager connectionManager;
+  auto& connectionManager = ConnectionManager::getInstance();
 
   ConnectionParameters parameters;
   parameters.connectionPath = {0x20, 0x04,0x24, 151, 0x2C, 150, 0x2C, 100};  // config Assm151, output Assm150, intput Assm100
