@@ -34,14 +34,11 @@ namespace eipScanner {
 		FORWARD_CLOSE = 0x4E
 	};
 
-	ConnectionManager::ConnectionManager()
-		: ConnectionManager(std::make_shared<MessageRouter>()){
-	}
-
-	ConnectionManager::ConnectionManager(const MessageRouter::SPtr& messageRouter)
+	ConnectionManager::ConnectionManager(MessageRouter::SPtr messageRouter)
 		: _messageRouter(messageRouter)
-		, _connectionMap(){
-
+		, _connectionMap()
+		, _socketMap()
+	{
 		std::random_device rd;
 		std::uniform_int_distribution<cip::CipUint> dist(0, std::numeric_limits<cip::CipUint>::max());
 		_incarnationId = dist(rd);
@@ -52,6 +49,7 @@ namespace eipScanner {
 	IOConnection::WPtr
 	ConnectionManager::forwardOpen(const SessionInfoIf::SPtr& si, ConnectionParameters connectionParameters, bool isLarge) {
 		static int serialNumberCount = 0;
+		std::lock_guard<std::mutex> lock(_connectionMapMutex);
 		connectionParameters.connectionSerialNumber = ++serialNumberCount;
 
 		NetworkConnectionParametersBuilder o2tNCP(connectionParameters.o2tNetworkConnectionParams, isLarge);
@@ -196,6 +194,7 @@ namespace eipScanner {
 					<< ". But the connection is removed from ConnectionManager anyway";
 			}
 
+			std::lock_guard<std::mutex> lock(_connectionMapMutex);
 			auto rc = _connectionMap.erase(ptr->_t2oNetworkConnectionId);
 			(void) rc;
 			assert(rc);
@@ -206,15 +205,19 @@ namespace eipScanner {
 
 	void ConnectionManager::handleConnections(std::chrono::milliseconds timeout) {
 		std::vector<BaseSocket::SPtr > sockets;
-		std::transform(_socketMap.begin(), _socketMap.end(), std::back_inserter(sockets), [](auto entry) {
-			auto fd = entry.second->getSocketFd();
-			(void) fd;
-			return entry.second;
-		});
+		{
+			std::lock_guard<std::mutex> lock(_socketMapMutex);
+			std::transform(_socketMap.begin(), _socketMap.end(), std::back_inserter(sockets), [](auto entry) {
+				auto fd = entry.second->getSocketFd();
+				(void) fd;
+				return entry.second;
+			});
+		}
 
 		BaseSocket::select(sockets, timeout);
 
 		std::vector<cip::CipUdint> connectionsToClose;
+		std::lock_guard<std::mutex> lock(_connectionMapMutex);
 		for (auto& entry : _connectionMap) {
 			if (!entry.second->notifyTick()) {
 				connectionsToClose.push_back(entry.first);
@@ -227,14 +230,11 @@ namespace eipScanner {
 	}
 
 	UDPBoundSocket::SPtr ConnectionManager::findOrCreateSocket(const sockets::EndPoint& endPoint) {
+		std::lock_guard<std::mutex> lock(_socketMapMutex);
 		auto socket = _socketMap.find(endPoint);
 		if (socket == _socketMap.end()) {
 			auto newSocket = std::make_shared<UDPBoundSocket>(endPoint);
 			_socketMap[endPoint] = newSocket;
-			newSocket->setBeginReceiveHandler([](sockets::BaseSocket& sock) {
-			  (void) sock;
-				Logger(LogLevel::DEBUG) << "Received something";
-			});
 
 			newSocket->setBeginReceiveHandler([this](BaseSocket& sock) {
 				auto recvData = sock.Receive(8192);
@@ -247,6 +247,7 @@ namespace eipScanner {
 				buffer >> connectionId;
 				Logger(LogLevel::DEBUG) << "Received data from connection T2O_ID=" << connectionId;
 
+				std::lock_guard<std::mutex> lock(_connectionMapMutex);
 				auto io = _connectionMap.find(connectionId);
 				if (io != _connectionMap.end()) {
 					io->second->notifyReceiveData(commonPacket.getItems().at(1).getData());
@@ -262,6 +263,12 @@ namespace eipScanner {
 	}
 
 	bool ConnectionManager::hasOpenConnections() const {
+		std::lock_guard<std::mutex> lock(_connectionMapMutex);
 		return !_connectionMap.empty();
 	}
+
+	MessageRouter::SPtr ConnectionManager::getRouter() const {
+		return _messageRouter;
+	}
+
 }
